@@ -428,7 +428,8 @@
       build: (pts, C, groups) => groups.map(g => ({ label: g, color: colorFor(C, g, GROUP_ORDER), data: pts.map(p => finite(p.log?.[g]?.[6]) ? p.log[g][6] : null) })) },
     { title: "Health check latency", sub: () => "Local checks run by the collector", unit: "ms", fmt: fmtMs,
       build: (pts, C) => { const names = [...new Set(pts.flatMap(p => Object.keys(p.probe_ms || {})))]; return names.map(n => ({ label: n, color: colorFor(C, n, names), data: pts.map(p => finite(p.probe_ms?.[n]) ? p.probe_ms[n] : null) })); } },
-    { title: "Apache workers", sub: () => "Busy vs idle worker processes", unit: "",
+    // Optional: drawn only for a range that has Apache's figures (a host serving through nginx has none).
+    { title: "Apache workers", sub: () => "Busy vs idle worker processes", unit: "", optional: true,
       build: (pts, C) => [{ label: "busy", color: C[1], data: pts.map(p => finite(p.busy) ? p.busy : null) }, { label: "idle", color: C[0], data: pts.map(p => finite(p.idle) ? p.idle : null) }] },
     { title: "Load average (1 min)", sub: () => "", unit: "",
       build: (pts, C) => [{ label: "load", color: C[0], data: pts.map(p => finite(p.load1) ? p.load1 : null) }] },
@@ -485,6 +486,7 @@
     const C = SERIES();
     const seriesDefs = spec.build(view.pts, C, groupsIn(view.pts));
     const hasData = seriesDefs.length && seriesDefs.some(s => s.data.some(v => v != null));
+    if (!hasData && spec.optional) { chartDefs.delete(key); return; }
     if (hasData) {
       const btn = el("button", "expand", "⤢");
       btn.type = "button"; btn.title = "Enlarge this chart"; btn.setAttribute("aria-label", `Enlarge ${spec.title}`);
