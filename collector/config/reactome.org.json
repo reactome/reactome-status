@@ -9,9 +9,7 @@
     "/"
   ],
   "systemd_units": [
-    "apache2",
     "tomcat",
-    "neo4j",
     "solr",
     "mysql",
     "docker"
@@ -29,32 +27,49 @@
       ]
     },
     {
+      "name": "Site services",
+      "url": "http://127.0.0.1:4200/health",
+      "expect_text": "\"ok\":true"
+    },
+    {
       "name": "ContentService",
-      "url": "http://localhost/ContentService/data/database/version",
+      "url": "https://localhost/ContentService/data/database/version",
+      "headers": {
+        "Host": "reactome.org"
+      },
+      "insecure": true,
       "capture_body": true
     },
     {
       "name": "Search",
-      "url": "http://localhost/content/query?q=TP53",
-      "expect_text": "class=\"result-title\"",
+      "url": "https://localhost/ContentService/search/query?query=TP53&cluster=true",
+      "headers": {
+        "Host": "reactome.org"
+      },
+      "insecure": true,
+      "expect_text": "\"entries\"",
       "max_bytes": 262144
     },
     {
       "name": "AnalysisService",
-      "url": "http://localhost/AnalysisService/database/version",
+      "url": "https://localhost/AnalysisService/database/version",
+      "headers": {
+        "Host": "reactome.org"
+      },
+      "insecure": true,
       "capture_body": true
     },
     {
       "name": "PathwayBrowser",
-      "url": "http://localhost:8080/PathwayBrowser/"
-    },
-    {
-      "name": "Neo4j",
-      "url": "http://127.0.0.1:7474/"
+      "url": "https://localhost/PathwayBrowser/",
+      "headers": {
+        "Host": "reactome.org"
+      },
+      "insecure": true
     },
     {
       "name": "Chatbot",
-      "url": "http://localhost:8001/chat/guest/",
+      "url": "http://localhost:8000/chat/guest/",
       "expect_status": [
         200,
         301,
@@ -87,13 +102,11 @@
     }
   ],
   "service_probe": {
-    "tomcat": "ContentService",
-    "neo4j": "Neo4j",
-    "apache2": "Website",
+    "tomcat": "AnalysisService",
     "solr": "Solr",
-    "mysql": "MySQL"
+    "mysql": "MySQL",
+    "docker": "Website"
   },
-  "apache_status_url": "http://localhost/server-status?auto",
   "access_log": {
     "path": "/usr/local/reactomes/Reactome/production/Website/apache_logs/extended_log",
     "max_bytes_per_run": 209715200,
@@ -106,8 +119,5 @@
       "Chatbot": "^/chat"
     }
   },
-  "expected_restarts": [
-    "apache2"
-  ],
-  "_comment_expected_restarts": "apache2 is restarted by a root cron job every 30 minutes on purpose; do not log those as events"
+  "expected_restarts": []
 }

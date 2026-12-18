@@ -296,7 +296,8 @@
       ["Memory used", finite(host.mem_used_pct) ? `${host.mem_used_pct}% of ${fmtBytes(host.mem_total)}` : "–"],
       ["Disk used (/)", disk && finite(disk.used_pct) ? `${disk.used_pct}% of ${fmtBytes(disk.total)}` : "–"],
       ["Server up since", parseTs(host.boot_time) != null ? `${fmtTime(parseTs(host.boot_time))} (${fmtDur(host.uptime_s)})` : "–"],
-      ["Apache", ap.ok ? `${ap.busy_workers ?? "–"} busy / ${ap.idle_workers ?? "–"} idle workers · ${finite(ap.req_per_sec) ? ap.req_per_sec.toFixed(1) : "–"} req/s averaged since Apache started ${fmtDur(ap.uptime_s)} ago` : "not reachable"],
+      // Only where the collector is given Apache's status page: production now serves through nginx.
+      ...(latest.apache ? [["Apache", ap.ok ? `${ap.busy_workers ?? "–"} busy / ${ap.idle_workers ?? "–"} idle workers · ${finite(ap.req_per_sec) ? ap.req_per_sec.toFixed(1) : "–"} req/s averaged since Apache started ${fmtDur(ap.uptime_s)} ago` : "not reachable"]] : []),
       ["Requests, last interval", lg.total && finite(lg.window_s) && lg.window_s > 0
         ? `${lg.total.hits} in ${fmtDur(lg.window_s)} (≈${Math.round(lg.total.hits / (lg.window_s / 60))}/min) · ${lg.total.s5xx} server errors · p95 ${fmtMs(lg.total.p95_ms)}${lg.unparsed ? ` · ${lg.unparsed} unparsed lines` : ""}`
         : "–"],
@@ -419,15 +420,16 @@
 
   /** Chart catalogue: how to derive each chart's series from a list of points. */
   const CHARTS = [
-    { title: "Requests per minute by service", sub: () => "From the Apache access log, all clients", unit: "/min",
+    { title: "Requests per minute by service", sub: () => "From the web server's access log, all clients", unit: "/min",
       build: (pts, C, groups) => groups.map(g => ({ label: g, color: colorFor(C, g, GROUP_ORDER), data: pts.map(p => perMin(p, g, 0)) })) },
     { title: "Responses by HTTP status class", sub: () => "Requests per minute, all services", unit: "/min",
       build: (pts, C) => [["2xx", 1], ["3xx", 2], ["4xx", 3], ["5xx", 4]].map(([label, idx], i) => ({ label, color: C[i], data: pts.map(p => perMin(p, "_total", idx)) })) },
-    { title: "Response time, 95th percentile", sub: (step) => step <= 300 ? "Apache-measured time to serve, by service" : "Apache-measured; hit-weighted mean of 5-minute p95 values", unit: "ms", fmt: fmtMs,
+    { title: "Response time, 95th percentile", sub: (step) => step <= 300 ? "Time to serve, by service, from the access log" : "From the access log; hit-weighted mean of 5-minute p95 values", unit: "ms", fmt: fmtMs,
       build: (pts, C, groups) => groups.map(g => ({ label: g, color: colorFor(C, g, GROUP_ORDER), data: pts.map(p => finite(p.log?.[g]?.[6]) ? p.log[g][6] : null) })) },
     { title: "Health check latency", sub: () => "Local checks run by the collector", unit: "ms", fmt: fmtMs,
       build: (pts, C) => { const names = [...new Set(pts.flatMap(p => Object.keys(p.probe_ms || {})))]; return names.map(n => ({ label: n, color: colorFor(C, n, names), data: pts.map(p => finite(p.probe_ms?.[n]) ? p.probe_ms[n] : null) })); } },
-    { title: "Apache workers", sub: () => "Busy vs idle worker processes", unit: "",
+    // Optional: drawn only for a range that has Apache's figures (a host serving through nginx has none).
+    { title: "Apache workers", sub: () => "Busy vs idle worker processes", unit: "", optional: true,
       build: (pts, C) => [{ label: "busy", color: C[1], data: pts.map(p => finite(p.busy) ? p.busy : null) }, { label: "idle", color: C[0], data: pts.map(p => finite(p.idle) ? p.idle : null) }] },
     { title: "Load average (1 min)", sub: () => "", unit: "",
       build: (pts, C) => [{ label: "load", color: C[0], data: pts.map(p => finite(p.load1) ? p.load1 : null) }] },
@@ -484,6 +486,7 @@
     const C = SERIES();
     const seriesDefs = spec.build(view.pts, C, groupsIn(view.pts));
     const hasData = seriesDefs.length && seriesDefs.some(s => s.data.some(v => v != null));
+    if (!hasData && spec.optional) { chartDefs.delete(key); return; }
     if (hasData) {
       const btn = el("button", "expand", "⤢");
       btn.type = "button"; btn.title = "Enlarge this chart"; btn.setAttribute("aria-label", `Enlarge ${spec.title}`);
