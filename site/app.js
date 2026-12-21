@@ -13,7 +13,8 @@
   const staleBad = (interval) => 2 * interval + 120;
   const STRIP_BINS = 60;
   // fixed colour slot per log group so a colour always means the same service; unknown groups follow
-  const GROUP_ORDER = ["ContentService", "AnalysisService", "PathwayBrowser", "Website", "Chatbot", "other"];
+  // A retired group keeps its place, so every other service keeps its colour.
+  const GROUP_ORDER = ["ContentService", "AnalysisService", "PathwayBrowser", "RESTfulAPI", "Website", "Chatbot", "other"];
   // Groups no longer reported, left out of ranges that still hold their history.
   const RETIRED_GROUPS = ["RESTfulAPI"];
 
