@@ -30,7 +30,7 @@ import time
 import urllib.request
 from datetime import datetime, timezone, timedelta
 
-VERSION = "0.5.3"
+VERSION = "0.6.0"
 NOW = time.time()
 STATE = {}   # previous run's state, loaded in main()
 
@@ -240,6 +240,42 @@ def apache_status(url):
         "idle_workers": num("IdleWorkers", int),
         "conns_total": num("ConnsTotal", int),
         "version": kv.get("ServerVersion", "").split(" ")[0] or None,
+    }
+
+
+def nginx_status(url, state):
+    """nginx's stub_status page: open connections, those reading, writing and
+    waiting (idle keep-alive), and requests per second since the last run, from
+    its request counter. Apache's busy/idle workers have no nginx equivalent;
+    reading+writing (busy) vs waiting (idle) is the nearest."""
+    if not url:
+        return None
+    try:
+        with _OPENER.open(url, timeout=5) as r:
+            text = r.read(4096).decode("utf-8", "replace")
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": type(e).__name__}
+    m_active = re.search(r"Active connections:\s*(\d+)", text)
+    m_counts = re.search(r"^\s*(\d+)\s+(\d+)\s+(\d+)\s*$", text, re.M)
+    m_rww = re.search(r"Reading:\s*(\d+)\s+Writing:\s*(\d+)\s+Waiting:\s*(\d+)", text)
+    if not (m_active and m_counts and m_rww):
+        return {"ok": False, "error": "unrecognised"}
+    requests = int(m_counts.group(3))
+    reading, writing, waiting = (int(x) for x in m_rww.groups())
+    prev = state.get("nginx") or {}
+    req_per_sec = None
+    elapsed = NOW - prev.get("ts", NOW)
+    # A counter lower than last time means nginx restarted: no rate for this run.
+    if isinstance(prev.get("requests"), int) and requests >= prev["requests"] and elapsed > 0:
+        req_per_sec = round((requests - prev["requests"]) / elapsed, 2)
+    state["nginx"] = {"requests": requests, "ts": NOW}
+    return {
+        "ok": True,
+        "active": int(m_active.group(1)),
+        "reading": reading,
+        "writing": writing,
+        "waiting": waiting,
+        "req_per_sec": req_per_sec,
     }
 
 
@@ -530,6 +566,10 @@ def compact_point(snap):
     if a.get("ok"):
         p["busy"] = a.get("busy_workers")
         p["idle"] = a.get("idle_workers")
+    n = snap.get("nginx") or {}
+    if n.get("ok"):
+        p["nbusy"] = n.get("reading", 0) + n.get("writing", 0)
+        p["nidle"] = n.get("waiting")
     lg = snap.get("access_log") or {}
     if lg.get("ok") and lg.get("total"):
         p["win"] = lg.get("window_s")     # None after a clock step: hits are kept, per-minute rates are not drawn
@@ -707,6 +747,7 @@ def main():
         "services": services,
         "probes": probes,
         "apache": apache_status(CONFIG.get("apache_status_url")),
+        "nginx": nginx_status(CONFIG.get("nginx_status_url"), state),
         "access_log": access_log_stats(CONFIG.get("access_log"), state),
     }
     snap["ok"] = all(s["up"] for s in services.values()) and all(p["ok"] for p in probes.values())
