@@ -114,7 +114,6 @@
       "ContentService": "^/ContentService/",
       "AnalysisService": "^/AnalysisService/",
       "PathwayBrowser": "^/(PathwayBrowser|DiagramJs|FireworksJs)/",
-      "RESTfulAPI": "^/ReactomeRESTfulAPI/",
       "Website": "^/(content/|$|index\\.php|images/|templates/|media/|modules/|plugins/|download/|icon-lib)",
       "Chatbot": "^/chat"
     }

@@ -13,7 +13,9 @@
   const staleBad = (interval) => 2 * interval + 120;
   const STRIP_BINS = 60;
   // fixed colour slot per log group so a colour always means the same service; unknown groups follow
-  const GROUP_ORDER = ["ContentService", "AnalysisService", "PathwayBrowser", "RESTfulAPI", "Website", "Chatbot", "other"];
+  const GROUP_ORDER = ["ContentService", "AnalysisService", "PathwayBrowser", "Website", "Chatbot", "other"];
+  // Groups no longer reported, left out of ranges that still hold their history.
+  const RETIRED_GROUPS = ["RESTfulAPI"];
 
   // storage may be blocked (private mode, locked-down browsers): never let it break the page
   const store = {
@@ -445,7 +447,7 @@
   const perMin = (p, g, i) => (p && p.log?.[g] && finite(p.win) && p.win > 0 && finite(p.log[g][i])) ? +(p.log[g][i] / (p.win / 60)).toFixed(2) : null;
   const colorFor = (C, name, order) => { const i = order.indexOf(name); return C[(i >= 0 ? i : order.length + Math.abs(hash(name))) % 8]; };
   const groupsIn = (pts) => {
-    const present = [...new Set(pts.flatMap(p => Object.keys(p.log || {}).filter(k => k !== "_total")))];
+    const present = [...new Set(pts.flatMap(p => Object.keys(p.log || {}).filter(k => k !== "_total" && !RETIRED_GROUPS.includes(k))))];
     return [...GROUP_ORDER.filter(g => present.includes(g)), ...present.filter(g => !GROUP_ORDER.includes(g)).sort()];
   };
 
