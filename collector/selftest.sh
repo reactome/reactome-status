@@ -42,6 +42,22 @@ PY
 }
 check "expect_text beyond 64 KiB fails by default" "$(probe '{}')" "False"
 check "expect_text found with max_bytes"           "$(probe '{"max_bytes": 262144}')" "True"
+# nginx's stub_status: counts, and requests per second from its counter across runs
+stub() { printf 'Active connections: %s \nserver accepts handled requests\n 10 10 %s \nReading: 1 Writing: 2 Waiting: %s \n' "$1" "$2" "$3" > "$T/www/nginx_status"; }
+nginx() { python3 - "$HERE/collector.py" "$port" "$T/nstate.json" <<'PY'
+import importlib.util, json, os, sys
+spec = importlib.util.spec_from_file_location("c", sys.argv[1]); c = importlib.util.module_from_spec(spec); spec.loader.exec_module(c)
+state = json.load(open(sys.argv[3])) if os.path.exists(sys.argv[3]) else {}
+if state: c.NOW = state["nginx"]["ts"] + 100
+n = c.nginx_status(f"http://127.0.0.1:{sys.argv[2]}/nginx_status", state)
+json.dump(state, open(sys.argv[3], "w"))
+print(n.get("ok"), n.get("active"), n.get("reading", 0) + n.get("writing", 0) if n.get("ok") else None, n.get("waiting"), n.get("req_per_sec"))
+PY
+}
+stub 7 1000 4; check "nginx: first run has no rate"           "$(nginx)" "True 7 3 4 None"
+stub 9 1500 6; check "nginx: rate from the request counter"   "$(nginx)" "True 9 3 6 5.0"
+stub 9 20 6;   check "nginx: no rate after a restart"         "$(nginx)" "True 9 3 6 None"
+echo "not nginx" > "$T/www/nginx_status"; check "nginx: unrecognised page is not ok" "$(nginx)" "False None None None None"
 kill $srv
 check "test server answered"                  "$([[ -n "$port" ]] && echo yes)" "yes"
 exit $fail

@@ -31,6 +31,7 @@ Existing schema; fields relevant to multi-host:
 | `interval_seconds` | reporting interval; the page's staleness thresholds follow it |
 | `systemd_units`, `http_probes`, `tcp_probes`, `service_probe`, `expected_restarts` | what to check |
 | `apache_status_url` | omit on hosts without mod_status |
+| `nginx_status_url` | nginx's stub_status page on loopback; omit on hosts without one (a run before nginx serves it shows "not reachable") |
 | `access_log.path`, `access_log.groups` | omit `access_log` on hosts without an Apache log |
 | `disks` | mount points to report |
 
